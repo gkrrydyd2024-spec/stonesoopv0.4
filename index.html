@@ -1,0 +1,1494 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>던전 탐험 게임 - 다크소울 50층 모드 (소음 시스템 적용)</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+        }
+
+        body {
+            background-color: #080808;
+            color: #ffffff;
+            font-family: 'Consolas', 'Courier New', monospace;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        #game-container {
+            position: relative;
+            width: 1400px;
+            height: 900px;
+            background-color: #121212;
+            border: 2px solid #444;
+            display: flex;
+            outline: none;
+        }
+
+        /* 캐릭터 생성 모달 */
+        #creation-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(0, 0, 0, 0.94);
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .creation-box {
+            background: #111;
+            border: 2px solid #ff3333;
+            padding: 24px;
+            border-radius: 8px;
+            width: 540px;
+            text-align: center;
+            box-shadow: 0 0 20px rgba(255, 0, 0, 0.3);
+        }
+
+        .creation-section {
+            margin-bottom: 16px;
+            text-align: left;
+        }
+
+        .creation-section h3 {
+            color: #ff5555;
+            font-size: 14px;
+            margin-bottom: 8px;
+            border-bottom: 1px solid #333;
+            padding-bottom: 4px;
+        }
+
+        .btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
+        .btn-select {
+            flex: 1; min-width: 30%; padding: 10px; background: #222; border: 1px solid #555;
+            color: #fff; cursor: pointer; border-radius: 4px; font-weight: bold; font-size: 12px;
+        }
+        .btn-select.active { background: #ff3333; color: #fff; border-color: #ff6666; }
+
+        .btn-start {
+            width: 100%; padding: 12px; background: #990000; color: #fff;
+            font-size: 16px; font-weight: bold; border: none; border-radius: 4px; cursor: pointer; margin-top: 10px;
+        }
+        .btn-start:hover { background: #cc0000; }
+
+        #left-area {
+            width: 900px; height: 100%; position: relative;
+            background-color: #050505; display: flex;
+            justify-content: center; align-items: center; overflow: hidden;
+        }
+
+        #grid {
+            display: grid; grid-template-columns: repeat(45, 18px); grid-template-rows: repeat(45, 18px);
+            gap: 0px; background-color: #0a0a0a; border: 2px solid #333; width: 810px; height: 810px;
+        }
+
+        .tile {
+            width: 18px; height: 18px; display: flex; justify-content: center; align-items: center;
+            font-size: 11px; font-weight: bold; cursor: pointer; box-sizing: border-box; border: 1px solid #141418;
+        }
+
+        /* 시야 및 안개 시스템 스타일 */
+        .tile.unexplored { background-color: #030305 !important; color: #0a0a0c !important; border-color: #060608 !important; }
+        .tile.fog { filter: brightness(0.35); }
+
+        .tile.wall { background-color: #22222a; color: #444455; }
+        .tile.floor { background-color: #0d0d12; color: #252533; }
+        .tile.player { background-color: #0d0d12; color: #00ffcc; text-shadow: 0 0 6px #00ffcc; }
+        .tile.monster { background-color: #0d0d12; color: #ff5555; }
+        .tile.named { background-color: #0d0d12; color: #ffaa00; text-shadow: 0 0 5px #ffaa00; font-weight: bold; }
+        .tile.monster-asleep { color: #6666bb !important; opacity: 0.7; }
+        .tile.boss { background-color: #0d0d12; color: #ff0055; font-size: 14px; text-shadow: 0 0 10px #ff0055; animation: pulse 1s infinite alternate; }
+        .tile.stairs-down { background-color: #0d0d12; color: #ffff00; text-shadow: 0 0 6px #ffff00; }
+        .tile.stairs-up { background-color: #0d0d12; color: #00ccff; text-shadow: 0 0 6px #00ccff; }
+        .tile.selected-target { border: 2px solid #00ffcc !important; }
+        .tile.range-preview { background-color: #443311 !important; border: 1px solid #ffaa00; }
+        .tile.target-aoe { background-color: #661111 !important; border: 1px solid #ff3333; color: #fff; }
+
+        @keyframes pulse {
+            from { transform: scale(0.95); }
+            to { transform: scale(1.1); }
+        }
+
+        #right-area {
+            width: 500px; height: 100%; display: flex; flex-direction: column;
+            border-left: 2px solid #333; background-color: #111; padding: 10px; gap: 6px;
+        }
+
+        #info-section { flex: 1; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
+
+        .panel-box { background-color: #080808; border: 1px solid #2a2a2a; padding: 6px; border-radius: 4px; }
+        .panel-title {
+            font-size: 11px; font-weight: bold; color: #ff5555; margin-bottom: 4px;
+            border-bottom: 1px solid #2a2a2a; padding-bottom: 2px; display: flex; justify-content: space-between; align-items: center;
+        }
+        .panel-content { font-size: 10.5px; line-height: 1.35; color: #eee; }
+
+        .btn-reset {
+            background-color: #aa2222; color: #ffffff; border: none; padding: 2px 6px;
+            font-size: 9px; font-weight: bold; border-radius: 3px; cursor: pointer;
+        }
+        .btn-reset:hover { background-color: #ff3333; }
+
+        .bar-bg { width: 100%; height: 6px; background-color: #222; border-radius: 3px; overflow: hidden; border: 1px solid #333; }
+        .hp-bar-fill { height: 100%; background-color: #ff3333; width: 100%; transition: width 0.2s; }
+        .mp-bar-fill { height: 100%; background-color: #0088ff; width: 100%; transition: width 0.2s; }
+        .hunger-bar-fill { height: 100%; background-color: #ffaa00; width: 100%; transition: width 0.2s; }
+        .exp-bar-fill { height: 100%; background-color: #00ccff; width: 0%; transition: width 0.2s; }
+
+        /* 인벤토리 UI */
+        .inventory-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-top: 4px; }
+        .inventory-slot {
+            height: 40px; background-color: #151515; border: 1px solid #333; border-radius: 4px;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            font-size: 10px; cursor: pointer; transition: background 0.2s; position: relative;
+        }
+        .inventory-slot:hover { background-color: #222; border-color: #ffaa00; }
+        .inventory-slot .item-icon { font-size: 14px; }
+        .inventory-slot .item-count { position: absolute; bottom: 1px; right: 3px; font-size: 8px; color: #00ffcc; }
+
+        /* 스탯 투자 UI */
+        .stat-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px; }
+        .btn-stat-up {
+            background: #00aa55; color: #fff; border: none; padding: 0 5px; font-size: 9px;
+            font-weight: bold; border-radius: 2px; cursor: pointer; margin-left: 4px;
+        }
+        .btn-stat-up:disabled { background: #222; color: #555; cursor: default; }
+
+        /* 장비 스탯 및 해제 버튼 */
+        .equip-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px; }
+        .btn-unequip { background: #555; color: #fff; border: none; padding: 1px 4px; font-size: 8px; border-radius: 2px; cursor: pointer; }
+        .btn-unequip:hover { background: #777; }
+
+        /* 단축키 및 스킬 습득 UI */
+        .hotbar-container { display: flex; gap: 4px; margin-top: 3px; }
+        .hotbar-slot {
+            flex: 1; height: 30px; background-color: #151515; border: 1px solid #333;
+            border-radius: 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 9px; cursor: pointer; position: relative;
+        }
+        .hotbar-slot.active { border-color: #00ffcc; box-shadow: 0 0 5px #00ffcc; }
+        .hotbar-key { position: absolute; top: 1px; left: 2px; font-weight: bold; color: #ffaa00; font-size: 8px; }
+
+        .skill-tree-list { max-height: 90px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; margin-top: 4px; }
+        .skill-item {
+            display: flex; justify-content: space-between; align-items: center;
+            background: #141414; padding: 3px 5px; border-radius: 3px; border: 1px solid #2a2a2a; font-size: 9px;
+        }
+        .btn-learn { background: #0088ff; color: #fff; border: none; padding: 1px 5px; font-size: 8px; border-radius: 2px; cursor: pointer; }
+        .btn-learn:disabled { background: #222; color: #555; cursor: default; }
+        .btn-equip-skill { background: #aa5500; color: #fff; border: none; padding: 1px 4px; font-size: 8px; border-radius: 2px; cursor: pointer; margin-left: 2px; }
+
+        #log-section { height: 130px; background-color: #050505; border: 2px solid #aa2222; padding: 5px; display: flex; flex-direction: column; border-radius: 4px; }
+        #log-title { font-size: 10px; font-weight: bold; color: #ff4444; margin-bottom: 2px; border-bottom: 1px solid #222; }
+        #log-panel { flex: 1; overflow-y: auto; }
+        #log-content { font-size: 9.5px; line-height: 1.35; color: #ccc; }
+
+        .log-entry { margin-bottom: 2px; }
+        .log-combat { color: #ff6666; }
+        .log-skill { color: #00d9ff; font-weight: bold; }
+        .log-system { color: #8888ff; }
+        .log-info { color: #88ff88; }
+        .log-warn { color: #ffff55; font-weight: bold; }
+        .log-item { color: #ff00ff; font-weight: bold; }
+        .log-boss { color: #ff0055; font-weight: bold; }
+
+        .grade-1 { color: #aaaaaa; } .grade-2 { color: #00ff66; } .grade-3 { color: #00ccff; }
+        .grade-4 { color: #aa00ff; } .grade-5 { color: #ffaa00; font-weight: bold; }
+
+        .target-detail-box { font-size: 10px; color: #ddd; line-height: 1.3; background: #000; padding: 5px; border: 1px solid #ff4444; border-radius: 4px; min-height: 45px; }
+    </style>
+</head>
+<body>
+
+<div id="game-container" tabindex="0">
+    <!-- 캐릭터 생성 모달 -->
+    <div id="creation-overlay">
+        <div class="creation-box">
+            <h2 style="color: #ff3333; margin-bottom: 5px;">💀 심연의 던전 (50층 다크소울) 💀</h2>
+            <p style="color: #aaa; font-size: 11px; margin-bottom: 15px;">확장된 맵과 개선된 소음 시스템이 적용되어 있습니다.</p>
+            
+            <div class="creation-section">
+                <h3>1. 종족 선택</h3>
+                <div class="btn-group">
+                    <button class="btn-select active" onclick="selectRace('human', this)">인간 (균형)</button>
+                    <button class="btn-select" onclick="selectRace('elf', this)">엘프 (지능/민첩)</button>
+                    <button class="btn-select" onclick="selectRace('orc', this)">오크 (체력/힘)</button>
+                    <button class="btn-select" onclick="selectRace('undead', this)">언데드 (허기없음)</button>
+                </div>
+            </div>
+            <div class="creation-section">
+                <h3>2. 직업 선택 (총 5개)</h3>
+                <div class="btn-group">
+                    <button class="btn-select active" onclick="selectJob('warrior', this)">전사</button>
+                    <button class="btn-select" onclick="selectJob('mage', this)">마법사</button>
+                    <button class="btn-select" onclick="selectJob('warlock', this)">흑마법사</button>
+                    <button class="btn-select" onclick="selectJob('priest', this)">사제</button>
+                    <button class="btn-select" onclick="selectJob('rogue', this)">도적</button>
+                </div>
+            </div>
+            <button class="btn-start" onclick="startGameWithCharacter()">지옥의 던전 입장하기</button>
+        </div>
+    </div>
+
+    <div id="left-area">
+        <div id="grid"></div>
+    </div>
+
+    <div id="right-area">
+        <div id="info-section">
+            <div class="panel-box">
+                <div class="panel-title">
+                    <span>🏰 B<span id="floor-display" style="color:#ffff00;">1</span>층</span>
+                    <button class="btn-reset" onclick="resetGame()">🔄 포기 및 재시작</button>
+                </div>
+                <div style="display: flex; align-items: center; gap: 8px; margin-top: 4px;">
+                    <div style="width: 48px; height: 48px; border: 2px solid #ff5555; background: #0f0f0f; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 4px; flex-shrink: 0;">
+                        <span style="font-size: 8px; color: #aaa; line-height: 1;">LV</span>
+                        <span id="player-level" style="font-size: 14px; font-weight: bold; color: #00ffcc; line-height: 1.1;">1</span>
+                    </div>
+                    <div style="flex: 1; display: flex; flex-direction: column; gap: 3px;">
+                        <div style="display: flex; justify-content: space-between; font-size: 8.5px; color: #ff6666;">
+                            <span>HP</span><span id="hp-text">35/35</span>
+                        </div>
+                        <div class="bar-bg"><div id="hp-bar-fill" class="hp-bar-fill" style="width: 100%;"></div></div>
+
+                        <div style="display: flex; justify-content: space-between; font-size: 8.5px; color: #44aaff;">
+                            <span>MP</span><span id="mp-text">50/50</span>
+                        </div>
+                        <div class="bar-bg"><div id="mp-bar-fill" class="mp-bar-fill" style="width: 100%;"></div></div>
+
+                        <div style="display: flex; justify-content: space-between; font-size: 8.5px; color: #ffaa00;">
+                            <span>허기</span><span id="hunger-text">100/100</span>
+                        </div>
+                        <div class="bar-bg"><div id="hunger-bar-fill" class="hunger-bar-fill" style="width: 100%;"></div></div>
+
+                        <div style="display: flex; justify-content: space-between; font-size: 8.5px; color: #00ccff;">
+                            <span>EXP</span><span id="exp-text">0/25</span>
+                        </div>
+                        <div class="bar-bg"><div id="exp-bar-fill" class="exp-bar-fill" style="width: 0%;"></div></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 인벤토리 패널 -->
+            <div class="panel-box">
+                <div class="panel-title">🎒 가방 (아이템/장비) - 클릭하여 사용/장착</div>
+                <div class="inventory-grid" id="inventory-grid"></div>
+            </div>
+
+            <!-- 스탯 투자 패널 -->
+            <div class="panel-box">
+                <div class="panel-title">
+                    <span>📊 스탯 포인트: <b id="stat-points-display" style="color:#00ffcc">0</b></span>
+                </div>
+                <div class="panel-content" id="stat-allocation-list"></div>
+            </div>
+
+            <!-- 착용 장비 패널 -->
+            <div class="panel-box">
+                <div class="panel-title"><span>🛡️ 착용 장비</span></div>
+                <div class="panel-content" id="equipment-stats"></div>
+            </div>
+
+            <!-- 스킬 단축키 및 스킬 트리 -->
+            <div class="panel-box">
+                <div class="panel-title">
+                    <span>⚡ 단축 스킬 (포인트: <b id="skill-points-display" style="color:#00d9ff">0</b>)</span>
+                </div>
+                <div class="hotbar-container" id="hotbar">
+                    <div class="hotbar-slot" onclick="selectSkillBySlot(1)"><span class="hotbar-key">1</span><span id="slot-1-name">-</span></div>
+                    <div class="hotbar-slot" onclick="selectSkillBySlot(2)"><span class="hotbar-key">2</span><span id="slot-2-name">-</span></div>
+                    <div class="hotbar-slot" onclick="selectSkillBySlot(3)"><span class="hotbar-key">3</span><span id="slot-3-name">-</span></div>
+                    <div class="hotbar-slot" onclick="selectSkillBySlot(4)"><span class="hotbar-key">4</span><span id="slot-4-name">-</span></div>
+                </div>
+                <div class="skill-tree-list" id="skill-tree-list"></div>
+            </div>
+
+            <!-- 선택 대상 정보 -->
+            <div class="panel-box" style="flex: 1;">
+                <div class="panel-title">🔍 선택 대상 정보</div>
+                <div class="panel-content">
+                    <div id="target-info-display" class="target-detail-box">타일을 클릭하면 대상 정보가 나타납니다.</div>
+                </div>
+            </div>
+        </div>
+
+        <div id="log-section">
+            <div id="log-title">📜 잔혹한 모험의 기록</div>
+            <div id="log-panel"><div id="log-content"></div></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // [변경점 1] 맵 크기 확장 (35 -> 45)
+    const GRID_SIZE = 45;
+    const MAX_FLOOR = 50;
+    const VIEW_RADIUS = 6;
+
+    let currentFloor = 1;
+    let map = [];
+    let exploredMap = [];
+    let dungeonFloorsData = {};
+
+    // [변경점 2] 소음 범위 대폭 축소 (멀리 있는 몬스터가 소리를 듣지 못하도록 조정)
+    const NoiseLevel = {
+        S: { value: 4, name: 'S등급 (대폭발/광역)', range: 2, sound: '거대한 폭발음과 마력 폭풍' },
+        A: { value: 3, name: 'A등급 (광역/돌진)', range: 1, sound: '전력 질주 및 무거운 타격음' },
+        B: { value: 2, name: 'B등급 (전투/이동)', range: 0, sound: '장비 마찰음 및 빠른 발소리' },
+        C: { value: 1, name: 'C등급 (은신/유틸)', range: 0, sound: '미세한 옷깃 스치는 소리' }
+    };
+
+    const FOOD_ITEMS = {
+        bread:  { id: 'bread',  name: '딱딱한 빵', icon: '🍞', hunger: 20, hp: 0,  mp: 0,  desc: '허기 +20' },
+        meat:   { id: 'meat',   name: '구운 고기', icon: '🥩', hunger: 35, hp: 10, mp: 0,  desc: '허기 +35, HP +10' },
+        apple:  { id: 'apple',  name: '신선한 사과', icon: '🍎', hunger: 15, hp: 0,  mp: 15, desc: '허기 +15, MP +15' },
+        steak:  { id: 'steak',  name: '특제 영양 요리', icon: '🍗', hunger: 60, hp: 30, mp: 10, desc: '허기 +60, HP +30, MP +10' }
+    };
+
+    const RACES = {
+        human:  { name: '인간', base: { health: 4, mana: 5, str: 6, int: 6, dex: 6 }, growth: { health: 1, mana: 1, str: 1, int: 1, dex: 1 }, noHunger: false },
+        elf:    { name: '엘프', base: { health: 3, mana: 8, str: 4, int: 8, dex: 7 }, growth: { health: 1, mana: 2, str: 0, int: 2, dex: 1 }, noHunger: false },
+        orc:    { name: '오크', base: { health: 6, mana: 3, str: 9, int: 3, dex: 4 }, growth: { health: 2, mana: 0, str: 2, int: 0, dex: 1 }, noHunger: false },
+        undead: { name: '언데드', base: { health: 5, mana: 6, str: 6, int: 6, dex: 6 }, growth: { health: 1, mana: 1, str: 1, int: 1, dex: 1 }, noHunger: true }
+    };
+
+    const JOBS = {
+        warrior:  { name: '전사', bonus: { health: 3, str: 4 }, growth: { health: 2, str: 2 } },
+        mage:     { name: '마법사', bonus: { mana: 5, int: 4 }, growth: { mana: 3, int: 2 } },
+        warlock:  { name: '흑마법사', bonus: { mana: 4, int: 4 }, growth: { mana: 2, int: 2 } },
+        priest:   { name: '사제', bonus: { health: 2, mana: 5 }, growth: { health: 1, mana: 2 } },
+        rogue:    { name: '도적', bonus: { dex: 4, str: 2 }, growth: { dex: 3, str: 1 } }
+    };
+
+    const ALL_SKILLS = {
+        'mage_1':  { id: 'mage_1', job: 'mage', name: '화염구', reqLevel: 1, mpCost: 12, hungerCost: 3, range: 4, aoe: 0, noiseGrade: NoiseLevel.B, desc: '단일 대상 화염 피해 (1.2배)', mult: 1.2 },
+        'mage_3':  { id: 'mage_3', job: 'mage', name: '점멸', reqLevel: 3, mpCost: 18, hungerCost: 4, range: 3, aoe: 0, noiseGrade: NoiseLevel.C, desc: '지정 위치로 순간이동', mult: 0, isTeleport: true },
+        'mage_5':  { id: 'mage_5', job: 'mage', name: '얼음 회오리', reqLevel: 5, mpCost: 25, hungerCost: 6, range: 2, aoe: 1, noiseGrade: NoiseLevel.A, desc: '주변 적에게 피해 및 빙결 (1.3배)', mult: 1.3 },
+        'mage_8':  { id: 'mage_8', job: 'mage', name: '얼음 보호막', reqLevel: 8, mpCost: 30, hungerCost: 8, range: 0, aoe: 0, noiseGrade: NoiseLevel.C, desc: '일정 피해 흡수 보호막 생성', mult: 0, isShield: true },
+        'mage_11': { id: 'mage_11', job: 'mage', name: '불기둥', reqLevel: 11, mpCost: 40, hungerCost: 10, range: 4, aoe: 1, noiseGrade: NoiseLevel.A, desc: '지정 범위 지속 화염 (1.6배)', mult: 1.6 },
+        'mage_14': { id: 'mage_14', job: 'mage', name: '신비한 화살', reqLevel: 14, mpCost: 50, hungerCost: 12, range: 5, aoe: 0, noiseGrade: NoiseLevel.B, desc: '자동 추적 마법탄 여러 발 (2.0배)', mult: 2.0 },
+        'mage_17': { id: 'mage_17', job: 'mage', name: '마나 보호막', reqLevel: 17, mpCost: 20, hungerCost: 10, range: 0, aoe: 0, noiseGrade: NoiseLevel.C, desc: '마나를 소모하여 피해 대신 흡수', mult: 0, isManaShield: true },
+        'mage_20': { id: 'mage_20', job: 'mage', name: '유성 폭풍', reqLevel: 20, mpCost: 80, hungerCost: 20, range: 6, aoe: 3, noiseGrade: NoiseLevel.S, desc: '[궁극기] 맵 전역 유성 대규모 화염 (3.5배)', mult: 3.5 },
+
+        'warrior_1':  { id: 'warrior_1', job: 'warrior', name: '돌진', reqLevel: 1, mpCost: 10, hungerCost: 4, range: 3, aoe: 0, noiseGrade: NoiseLevel.A, desc: '적에게 돌진 후 공격 및 기절 (1.2배)', mult: 1.2 },
+        'warrior_3':  { id: 'warrior_3', job: 'warrior', name: '회전베기', reqLevel: 3, mpCost: 15, hungerCost: 5, range: 1, aoe: 1, noiseGrade: NoiseLevel.B, desc: '주변 모든 적 공격 (1.3배)', mult: 1.3 },
+        'warrior_5':  { id: 'warrior_5', job: 'warrior', name: '방패 밀치기', reqLevel: 5, mpCost: 18, hungerCost: 6, range: 1, aoe: 0, noiseGrade: NoiseLevel.B, desc: '적을 밀어내고 피해 (1.4배)', mult: 1.4 },
+        'warrior_8':  { id: 'warrior_8', job: 'warrior', name: '전투의 함성', reqLevel: 8, mpCost: 25, hungerCost: 8, range: 0, aoe: 0, noiseGrade: NoiseLevel.S, desc: '일정 턴 공격력 대폭 증가', mult: 0, isBuff: true },
+        'warrior_11': { id: 'warrior_11', job: 'warrior', name: '처형', reqLevel: 11, mpCost: 35, hungerCost: 10, range: 1, aoe: 0, noiseGrade: NoiseLevel.B, desc: '체력이 낮은 적에게 치명적 피해 (2.3배)', mult: 2.3 },
+        'warrior_14': { id: 'warrior_14', job: 'warrior', name: '방패의 벽', reqLevel: 14, mpCost: 30, hungerCost: 10, range: 0, aoe: 0, noiseGrade: NoiseLevel.C, desc: '받는 피해 대폭 감소', mult: 0, isBuff: true },
+        'warrior_17': { id: 'warrior_17', job: 'warrior', name: '광전사의 분노', reqLevel: 17, mpCost: 40, hungerCost: 14, range: 0, aoe: 0, noiseGrade: NoiseLevel.A, desc: '공격력 극대화, 방어력 감소', mult: 0, isBuff: true },
+        'warrior_20': { id: 'warrior_20', job: 'warrior', name: '칼날 폭풍', reqLevel: 20, mpCost: 75, hungerCost: 20, range: 1, aoe: 2, noiseGrade: NoiseLevel.S, desc: '[궁극기] 다중 턴 이동하며 주변 자동 공격 (3.2배)', mult: 3.2 },
+
+        'warlock_1':  { id: 'warlock_1', job: 'warlock', name: '부패', reqLevel: 1, mpCost: 10, hungerCost: 3, range: 4, aoe: 0, noiseGrade: NoiseLevel.C, desc: '지속 암흑 피해 부여 (1.1배)', mult: 1.1 },
+        'warlock_3':  { id: 'warlock_3', job: 'warlock', name: '생명력 흡수', reqLevel: 3, mpCost: 18, hungerCost: 5, range: 3, aoe: 0, noiseGrade: NoiseLevel.C, desc: '적의 체력을 흡수하여 자신 회복 (1.2배)', mult: 1.2, isDrain: true },
+        'warlock_5':  { id: 'warlock_5', job: 'warlock', name: '고통', reqLevel: 5, mpCost: 22, hungerCost: 6, range: 4, aoe: 0, noiseGrade: NoiseLevel.C, desc: '지속 피해 부여 (1.4배)', mult: 1.4 },
+        'warlock_8':  { id: 'warlock_8', job: 'warlock', name: '생명의 대가', reqLevel: 8, mpCost: 0, hungerCost: 5, range: 0, aoe: 0, noiseGrade: NoiseLevel.C, desc: '체력을 희생하여 대량의 마나 회복', mult: 0, isSacrifice: true },
+        'warlock_11': { id: 'warlock_11', job: 'warlock', name: '악마 소환', reqLevel: 11, mpCost: 45, hungerCost: 12, range: 2, aoe: 0, noiseGrade: NoiseLevel.B, desc: '악마를 소환하여 함께 전투', mult: 0, isSummon: true },
+        'warlock_14': { id: 'warlock_14', job: 'warlock', name: '혼돈의 화살', reqLevel: 14, mpCost: 50, hungerCost: 14, range: 4, aoe: 0, noiseGrade: NoiseLevel.B, desc: '강력 암흑 마법 (2.2배)', mult: 2.2 },
+        'warlock_17': { id: 'warlock_17', job: 'warlock', name: '지옥불', reqLevel: 17, mpCost: 60, hungerCost: 16, range: 4, aoe: 2, noiseGrade: NoiseLevel.A, desc: '지정 범위 지속 화염 피해 (2.5배)', mult: 2.5 },
+        'warlock_20': { id: 'warlock_20', job: 'warlock', name: '혼돈의 비', reqLevel: 20, mpCost: 90, hungerCost: 22, range: 6, aoe: 5, noiseGrade: NoiseLevel.S, desc: '[궁극기] 지정 범위 내 무작위 적 최대 3마리 즉사', mult: 0, isInstakillRain: true },
+
+        'priest_1':  { id: 'priest_1', job: 'priest', name: '치유', reqLevel: 1, mpCost: 12, hungerCost: 3, range: 0, aoe: 0, noiseGrade: NoiseLevel.C, desc: '자신의 체력을 회복한다', mult: 0, isHeal: true },
+        'priest_3':  { id: 'priest_3', job: 'priest', name: '보호막', reqLevel: 3, mpCost: 16, hungerCost: 4, range: 0, aoe: 0, noiseGrade: NoiseLevel.C, desc: '신성 보호막 생성', mult: 0, isShield: true },
+        'priest_5':  { id: 'priest_5', job: 'priest', name: '성스러운 일격', reqLevel: 5, mpCost: 20, hungerCost: 5, range: 4, aoe: 0, noiseGrade: NoiseLevel.B, desc: '빛 속성 단일 공격 (1.3배)', mult: 1.3 },
+        'priest_8':  { id: 'priest_8', job: 'priest', name: '침묵', reqLevel: 8, mpCost: 25, hungerCost: 6, range: 4, aoe: 0, noiseGrade: NoiseLevel.C, desc: '마법 봉인 및 피해 (1.1배)', mult: 1.1 },
+        'priest_11': { id: 'priest_11', job: 'priest', name: '치유의 기원', reqLevel: 11, mpCost: 40, hungerCost: 10, range: 0, aoe: 2, noiseGrade: NoiseLevel.C, desc: '주변 아군 전체 회복', mult: 0, isHeal: true },
+        'priest_14': { id: 'priest_14', job: 'priest', name: '정신 지배', reqLevel: 14, mpCost: 45, hungerCost: 12, range: 3, aoe: 0, noiseGrade: NoiseLevel.C, desc: '적을 아군으로 전향', mult: 0, isMindControl: true },
+        'priest_17': { id: 'priest_17', job: 'priest', name: '절망의 기도', reqLevel: 17, mpCost: 55, hungerCost: 14, range: 0, aoe: 0, noiseGrade: NoiseLevel.C, desc: '자신의 체력 대량 회복', mult: 0, isHeal: true },
+        'priest_20': { id: 'priest_20', job: 'priest', name: '천상의 심판', reqLevel: 20, mpCost: 95, hungerCost: 22, range: 6, aoe: 5, noiseGrade: NoiseLevel.S, desc: '[궁극기] 맵 전체 신성 피해 (3.4배)', mult: 3.4 },
+
+        'rogue_1':  { id: 'rogue_1', job: 'rogue', name: '기습', reqLevel: 1, mpCost: 8, hungerCost: 3, range: 1, aoe: 0, noiseGrade: NoiseLevel.C, desc: '치명 타격 (1.4배)', mult: 1.4 },
+        'rogue_3':  { id: 'rogue_3', job: 'rogue', name: '은신', reqLevel: 3, mpCost: 15, hungerCost: 4, range: 0, aoe: 0, noiseGrade: NoiseLevel.C, desc: '적의 시야에서 완전히 사라짐', mult: 0, isStealth: true },
+        'rogue_5':  { id: 'rogue_5', job: 'rogue', name: '독칼', reqLevel: 5, mpCost: 18, hungerCost: 5, range: 1, aoe: 0, noiseGrade: NoiseLevel.C, desc: '지속 피해 부여 (1.3배)', mult: 1.3 },
+        'rogue_8':  { id: 'rogue_8', job: 'rogue', name: '그림자걸음', reqLevel: 8, mpCost: 22, hungerCost: 6, range: 4, aoe: 0, noiseGrade: NoiseLevel.C, desc: '적 뒤로 순간이동 후 기습 (1.7배)', mult: 1.7, isShadowStep: true },
+        'rogue_11': { id: 'rogue_11', job: 'rogue', name: '난도질', reqLevel: 11, mpCost: 32, hungerCost: 9, range: 1, aoe: 0, noiseGrade: NoiseLevel.B, desc: '빠른 연속 공격 (2.1배)', mult: 2.1 },
+        'rogue_14': { id: 'rogue_14', job: 'rogue', name: '연막탄', reqLevel: 14, mpCost: 35, hungerCost: 10, range: 2, aoe: 2, noiseGrade: NoiseLevel.C, desc: '시야 차단 및 적 명중률 감소', mult: 0, isSmoke: true },
+        'rogue_17': { id: 'rogue_17', job: 'rogue', name: '회피', reqLevel: 17, mpCost: 40, hungerCost: 12, range: 0, aoe: 0, noiseGrade: NoiseLevel.C, desc: '회피율 대폭 증가', mult: 0, isBuff: true },
+        'rogue_20': { id: 'rogue_20', job: 'rogue', name: '죽음의 춤', reqLevel: 20, mpCost: 80, hungerCost: 20, range: 5, aoe: 3, noiseGrade: NoiseLevel.A, desc: '[궁극기] 시야 내 적 순차 타격 (3.6배)', mult: 3.6 }
+    };
+
+    const EQUIPMENT_GRADES = [
+        { grade: 1, name: '일반', cssClass: 'grade-1', atkBonus: 2, defBonus: 1 },
+        { grade: 2, name: '고급', cssClass: 'grade-2', atkBonus: 6, defBonus: 3 },
+        { grade: 3, name: '희귀', cssClass: 'grade-3', atkBonus: 12, defBonus: 7 },
+        { grade: 4, name: '전설', cssClass: 'grade-4', atkBonus: 22, defBonus: 14 },
+        { grade: 5, name: '신화', cssClass: 'grade-5', atkBonus: 38, defBonus: 25 }
+    ];
+
+    const WEAPON_NAMES = ['녹슨 칼', '강철 단검', '기사의 도검', '용살자의 대검', '신살의 파멸창'];
+    const ARMOR_NAMES = ['누더기 옷', '가죽 갑옷', '사슬 갑옷', '암흑 흉갑', '신성한 광휘 갑옷'];
+
+    const BASE_MONSTER_TYPES = [
+        { name: '쥐', symbol: 'r', baseHp: 12, baseAtk: 6, baseDef: 1, exp: 8, foodDrop: 'bread' },
+        { name: '고블린', symbol: 'g', baseHp: 22, baseAtk: 11, baseDef: 2, exp: 16, foodDrop: 'apple' },
+        { name: '오크', symbol: 'o', baseHp: 40, baseAtk: 18, baseDef: 5, exp: 28, foodDrop: 'meat' },
+        { name: '트롤', symbol: 'T', baseHp: 75, baseAtk: 26, baseDef: 9, exp: 45, foodDrop: 'steak' },
+        { name: '해골 기사', symbol: 'S', baseHp: 110, baseAtk: 36, baseDef: 14, exp: 70, foodDrop: 'meat' },
+        { name: '악마 추종자', symbol: 'D', baseHp: 160, baseAtk: 48, baseDef: 20, exp: 100, foodDrop: 'steak' }
+    ];
+
+    const NAMED_PREFIXES = [
+        { name: '하얀', hpMult: 1.5, atkMult: 1.3, expMult: 2, symbol: 'W' },
+        { name: '붉은', hpMult: 1.8, atkMult: 1.5, expMult: 2.5, symbol: 'R' },
+        { name: '그림자', hpMult: 2.0, atkMult: 1.7, expMult: 3, symbol: 'S' },
+        { name: '블러드', hpMult: 2.5, atkMult: 2.0, expMult: 4, symbol: 'B' }
+    ];
+
+    const BOSS_SPECIES = [
+        { floor: 5,  name: '거대 하얀쥐 왕', symbol: '🐭', hp: 300, atk: 28, def: 6, exp: 200, skillName: '쥐떼 습격 (광역 타격)' },
+        { floor: 10, name: '족장 고블린 킹', symbol: '👺', hp: 600, atk: 45, def: 12, exp: 450, skillName: '족장의 분노 (강력 대미지)' },
+        { floor: 15, name: '심연의 오크 대장군', symbol: '👹', hp: 1100, atk: 68, def: 20, exp: 800, skillName: '대지 파쇄 (스턴 및 둔화)' },
+        { floor: 20, name: '고대 블러드 트롤', symbol: '🗿', hp: 1800, atk: 95, def: 30, exp: 1300, skillName: '피의 재생 및 광폭화' },
+        { floor: 25, name: '죽음의 해골 군주', symbol: '💀', hp: 2800, atk: 130, def: 42, exp: 2000, skillName: '영혼 수확 (HP 흡수)' },
+        { floor: 30, name: '지옥의 화염 악마', symbol: '🔥', hp: 4200, atk: 175, def: 58, exp: 3000, skillName: '지옥불 연옥 (맵 전체 폭발)' },
+        { floor: 35, name: '타락한 얼음 드래곤', symbol: '🐉', hp: 6000, atk: 230, def: 75, exp: 4500, skillName: '절대영도 브레스 (강력 충격)' },
+        { floor: 40, name: '공포의 칠흑 나이트메어', symbol: '👁️', hp: 8500, atk: 300, def: 95, exp: 7000, skillName: '악몽의 환영 (시야 마비)' },
+        { floor: 45, name: '파멸의 대악마 엠페러', symbol: '👿', hp: 12000, atk: 390, def: 120, exp: 10000, skillName: '파멸의 혜성 (치명적 연속 폭격)' },
+        { floor: 50, name: '심연의 군주 - 아바돈 (최종보스)', symbol: '👑', hp: 20000, atk: 520, def: 160, exp: 30000, skillName: '종말의 심판 (절대 파멸)' }
+    ];
+
+    let selectedRaceKey = 'human';
+    let selectedJobKey = 'warrior';
+
+    let player = {
+        x: 1, y: 1,
+        raceKey: 'human', jobKey: 'warrior',
+        raceName: '인간', jobName: '전사',
+        level: 1, exp: 0, maxExp: 25,
+        statPoints: 0, skillPoints: 0,
+        stats: { health: 4, mana: 5, str: 6, int: 6, dex: 6 },
+        hp: 35, maxHp: 35, mp: 50, maxMp: 50, symbol: '@',
+        hunger: 100, maxHunger: 100, noHunger: false,
+        inventory: [null, null, null, null, null, null, null, null, null, null, null, null],
+        learnedSkills: [],
+        hotbar: { 1: null, 2: null, 3: null, 4: null },
+        equipment: { weapon: null, armor: null },
+        isRooted: false
+    };
+
+    let activeCastingSkill = null;
+    let hoveredTile = { x: -1, y: -1 };
+    let selectedInspectTile = null;
+
+    let monsters = [];
+    let stairsDown = { x: 0, y: 0 };
+    let stairsUp = { x: 0, y: 0 };
+
+    window.addEventListener('DOMContentLoaded', () => {
+        createUI();
+    });
+
+    function selectRace(key, btn) {
+        selectedRaceKey = key;
+        btn.parentElement.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+    }
+
+    function selectJob(key, btn) {
+        selectedJobKey = key;
+        btn.parentElement.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+    }
+
+    function startGameWithCharacter() {
+        document.getElementById('creation-overlay').style.display = 'none';
+
+        const rData = RACES[selectedRaceKey];
+        const jData = JOBS[selectedJobKey];
+
+        player.raceKey = selectedRaceKey;
+        player.jobKey = selectedJobKey;
+        player.raceName = rData.name;
+        player.jobName = jData.name;
+        player.noHunger = rData.noHunger;
+
+        player.stats = {
+            health: rData.base.health + (jData.bonus.health || 0),
+            mana:   rData.base.mana   + (jData.bonus.mana || 0),
+            str:    rData.base.str    + (jData.bonus.str || 0),
+            int:    rData.base.int    + (jData.bonus.int || 0),
+            dex:    rData.base.dex    + (jData.bonus.dex || 0)
+        };
+
+        player.level = 1; player.exp = 0; player.maxExp = 25;
+        player.statPoints = 0; player.skillPoints = 1;
+        player.hunger = 100;
+        player.inventory = [{ type: 'food', id: 'bread', count: 3 }, null, null, null, null, null, null, null, null, null, null, null];
+        player.learnedSkills = [];
+        player.hotbar = { 1: null, 2: null, 3: null, 4: null };
+        player.equipment = { weapon: null, armor: null };
+        player.isRooted = false;
+
+        dungeonFloorsData = {};
+        recalcStats();
+        player.hp = player.maxHp;
+        player.mp = player.maxMp;
+
+        loadFloor(1, 'down');
+        addLog(`[${player.raceName} ${player.jobName}] 지옥의 50층 던전에 입장했습니다!`, "log-system");
+        if (player.noHunger) {
+            addLog(`💀 [종족 특성 - 언데드]: 허기가 절대 지지 않습니다!`, "log-info");
+        }
+
+        const container = document.getElementById('game-container');
+        container.focus();
+
+        window.removeEventListener('keydown', handleKeyPress);
+        window.addEventListener('keydown', handleKeyPress);
+    }
+
+    function resetGame() {
+        document.getElementById('log-content').innerHTML = '';
+        document.getElementById('creation-overlay').style.display = 'flex';
+        selectedInspectTile = null;
+    }
+
+    function recalcStats() {
+        player.maxHp = (player.stats.health || 4) * 6 + 15;
+        player.maxMp = (player.stats.mana || 5) * 10 + 20;
+    }
+
+    function getPlayerAtk() { 
+        let bonus = player.equipment.weapon ? player.equipment.weapon.gradeInfo.atkBonus : 0;
+        let statBonus = (player.jobKey === 'mage' || player.jobKey === 'warlock') ? player.stats.int * 2.2 : (player.jobKey === 'rogue' ? player.stats.dex * 2.2 : player.stats.str * 2.2);
+        return Math.round(statBonus + 4 + bonus); 
+    }
+    
+    function getPlayerDef() { 
+        let bonus = player.equipment.armor ? player.equipment.armor.gradeInfo.defBonus : 0;
+        return Math.floor(player.stats.dex / 2) + bonus; 
+    }
+
+    function createUI() {
+        const gridEl = document.getElementById('grid');
+        gridEl.innerHTML = '';
+
+        for (let r = 0; r < GRID_SIZE; r++) {
+            for (let c = 0; c < GRID_SIZE; c++) {
+                const tile = document.createElement('div');
+                tile.className = 'tile';
+                tile.id = `tile-${r}-${c}`;
+                tile.addEventListener('mouseover', () => handleTileHover(c, r));
+                tile.addEventListener('click', () => handleTileClick(c, r));
+                gridEl.appendChild(tile);
+            }
+        }
+    }
+
+    function generateDungeonMap() {
+        map = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(1));
+        exploredMap = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(0));
+        const rooms = [];
+        const roomCount = 8 + Math.floor(Math.random() * 4);
+
+        for (let i = 0; i < roomCount; i++) {
+            const w = 4 + Math.floor(Math.random() * 5);
+            const h = 4 + Math.floor(Math.random() * 5);
+            const x = Math.floor(Math.random() * (GRID_SIZE - w - 2)) + 1;
+            const y = Math.floor(Math.random() * (GRID_SIZE - h - 2)) + 1;
+
+            for (let r = y; r < y + h; r++) {
+                for (let c = x; c < x + w; c++) {
+                    map[r][c] = 0;
+                }
+            }
+
+            const room = { x, y, w, h, cx: Math.floor(x + w / 2), cy: Math.floor(y + h / 2) };
+
+            if (rooms.length > 0) {
+                const prev = rooms[rooms.length - 1];
+                let cx = prev.cx, cy = prev.cy;
+                while (cx !== room.cx) { map[cy][cx] = 0; cx += cx < room.cx ? 1 : -1; }
+                while (cy !== room.cy) { map[cy][cx] = 0; cy += cy < room.cy ? 1 : -1; }
+            }
+            rooms.push(room);
+        }
+
+        stairsUp = { x: rooms[0].cx, y: rooms[0].cy };
+        stairsDown = { x: rooms[rooms.length - 1].cx, y: rooms[rooms.length - 1].cy };
+    }
+
+    function loadFloor(floorNum, direction = 'down') {
+        currentFloor = floorNum;
+        cancelCasting();
+
+        if (!dungeonFloorsData[floorNum]) {
+            generateDungeonMap();
+            monsters = [];
+
+            const isBossFloor = (floorNum % 5 === 0);
+
+            if (isBossFloor) {
+                const bossInfo = BOSS_SPECIES.find(b => b.floor === floorNum) || BOSS_SPECIES[BOSS_SPECIES.length - 1];
+                monsters.push({
+                    x: stairsDown.x - 1, y: stairsDown.y,
+                    name: bossInfo.name, symbol: bossInfo.symbol,
+                    hp: bossInfo.hp, maxHp: bossInfo.hp,
+                    atk: bossInfo.atk, def: bossInfo.def, exp: bossInfo.exp,
+                    isBoss: true, skillName: bossInfo.skillName, state: 'awake'
+                });
+            } else {
+                // [변경점 3] 몬스터 스폰 수 대폭 감소 (기존보다 마릿수를 줄여 부담 완화)
+                const count = 4 + Math.floor(Math.random() * 4);
+                const scale = Math.pow(1.08, floorNum - 1);
+
+                for (let i = 0; i < count; i++) {
+                    const pos = getEmptyPos();
+                    const typeIndex = Math.min(Math.floor(Math.random() * (1 + Math.floor(floorNum / 7))), BASE_MONSTER_TYPES.length - 1);
+                    const baseType = BASE_MONSTER_TYPES[typeIndex];
+
+                    const isNamed = Math.random() < 0.28;
+
+                    if (isNamed) {
+                        const p = NAMED_PREFIXES[Math.floor(Math.random() * NAMED_PREFIXES.length)];
+                        monsters.push({
+                            x: pos.x, y: pos.y,
+                            name: `${p.name} ${baseType.name}`,
+                            symbol: p.symbol,
+                            hp: Math.round((baseType.baseHp * p.hpMult) * scale),
+                            maxHp: Math.round((baseType.baseHp * p.hpMult) * scale),
+                            atk: Math.round((baseType.baseAtk * p.atkMult) * scale),
+                            def: Math.round((baseType.baseDef + Math.floor(floorNum / 3)) * scale),
+                            exp: Math.round(baseType.exp * p.expMult * scale),
+                            foodDrop: baseType.foodDrop,
+                            isNamed: true,
+                            state: Math.random() < 0.05 ? 'asleep' : 'awake'
+                        });
+                    } else {
+                        monsters.push({
+                            x: pos.x, y: pos.y,
+                            name: baseType.name,
+                            symbol: baseType.symbol,
+                            hp: Math.round(baseType.baseHp * scale),
+                            maxHp: Math.round(baseType.baseHp * scale),
+                            atk: Math.round(baseType.baseAtk * scale),
+                            def: Math.round((baseType.baseDef + Math.floor(floorNum / 4)) * scale),
+                            exp: Math.round(baseType.exp * scale),
+                            foodDrop: baseType.foodDrop,
+                            isNamed: false,
+                            state: Math.random() < 0.05 ? 'asleep' : 'awake'
+                        });
+                    }
+                }
+            }
+
+            dungeonFloorsData[floorNum] = { map, exploredMap, monsters, stairsDown, stairsUp };
+        } else {
+            const saved = dungeonFloorsData[floorNum];
+            map = saved.map;
+            exploredMap = saved.exploredMap;
+            monsters = saved.monsters;
+            stairsDown = saved.stairsDown;
+            stairsUp = saved.stairsUp;
+        }
+
+        if (direction === 'down') {
+            player.x = stairsUp.x;
+            player.y = stairsUp.y;
+        } else {
+            player.x = stairsDown.x;
+            player.y = stairsDown.y;
+        }
+
+        updateVision();
+        document.getElementById('floor-display').innerText = currentFloor;
+        render();
+
+        if (currentFloor % 5 === 0) {
+            addLog(`⚠️ [경고] B${currentFloor}층 - 보스의 방에 들어섰습니다!`, "log-boss");
+        } else {
+            addLog(`--- 던전 B${currentFloor}층 진입 ---`, "log-system");
+        }
+    }
+
+    function saveCurrentFloorData() {
+        if (dungeonFloorsData[currentFloor]) {
+            dungeonFloorsData[currentFloor].monsters = monsters;
+            dungeonFloorsData[currentFloor].exploredMap = exploredMap;
+        }
+    }
+
+    function getEmptyPos() {
+        let x, y, count = 0;
+        do {
+            x = Math.floor(Math.random() * (GRID_SIZE - 2)) + 1;
+            y = Math.floor(Math.random() * (GRID_SIZE - 2)) + 1;
+            count++; if (count > 2000) break;
+        } while (
+            map[y][x] !== 0 || (x === stairsUp.x && y === stairsUp.y) ||
+            (x === stairsDown.x && y === stairsDown.y) || monsters.some(m => m.x === x && m.y === y)
+        );
+        return { x, y };
+    }
+
+    function updateVision() {
+        for (let r = 0; r < GRID_SIZE; r++) {
+            for (let c = 0; c < GRID_SIZE; c++) {
+                const dist = Math.hypot(c - player.x, r - player.y);
+                if (dist <= VIEW_RADIUS) {
+                    exploredMap[r][c] = 2;
+                } else if (exploredMap[r][c] === 2) {
+                    exploredMap[r][c] = 1;
+                }
+            }
+        }
+    }
+
+    function render() {
+        if (!map || map.length === 0) return;
+
+        for (let r = 0; r < GRID_SIZE; r++) {
+            for (let c = 0; c < GRID_SIZE; c++) {
+                const tileEl = document.getElementById(`tile-${r}-${c}`);
+                if (!tileEl) continue;
+
+                tileEl.className = 'tile';
+                tileEl.innerText = '';
+
+                const status = exploredMap[r] ? exploredMap[r][c] : 0;
+
+                if (status === 0) {
+                    tileEl.classList.add('unexplored');
+                    continue;
+                }
+
+                if (map[r][c] === 1) { tileEl.classList.add('wall'); tileEl.innerText = '#'; }
+                else { tileEl.classList.add('floor'); tileEl.innerText = '.'; }
+
+                if (currentFloor > 1 && c === stairsUp.x && r === stairsUp.y) {
+                    tileEl.classList.add('stairs-up'); tileEl.innerText = '<';
+                }
+                if (currentFloor < MAX_FLOOR && c === stairsDown.x && r === stairsDown.y) {
+                    tileEl.classList.add('stairs-down'); tileEl.innerText = '>';
+                }
+
+                const monster = monsters.find(m => m.x === c && m.y === r);
+                if (monster && status === 2) {
+                    if (monster.isBoss) tileEl.classList.add('boss');
+                    else if (monster.isNamed) tileEl.classList.add('named');
+                    else tileEl.classList.add('monster');
+
+                    if (monster.state === 'asleep') {
+                        tileEl.classList.add('monster-asleep');
+                        tileEl.innerText = 'z';
+                    } else {
+                        tileEl.innerText = monster.symbol;
+                    }
+                }
+
+                if (c === player.x && r === player.y) {
+                    tileEl.classList.add('player'); tileEl.innerText = player.symbol;
+                }
+
+                if (status === 1) {
+                    tileEl.classList.add('fog');
+                }
+
+                if (selectedInspectTile && selectedInspectTile.x === c && selectedInspectTile.y === r) {
+                    tileEl.classList.add('selected-target');
+                }
+
+                if (activeCastingSkill) {
+                    const distToPlayer = Math.hypot(c - player.x, r - player.y);
+                    if (distToPlayer <= activeCastingSkill.range) tileEl.classList.add('range-preview');
+
+                    if (hoveredTile.x >= 0 && hoveredTile.y >= 0) {
+                        const distToHover = Math.hypot(c - hoveredTile.x, r - hoveredTile.y);
+                        if (distToHover <= activeCastingSkill.aoe && distToPlayer <= activeCastingSkill.range) {
+                            tileEl.classList.add('target-aoe');
+                        }
+                    }
+                }
+            }
+        }
+
+        updateStatusPanels();
+        updateTargetInspectPanel();
+    }
+
+    function updateStatusPanels() {
+        document.getElementById('player-level').innerText = player.level;
+        
+        document.getElementById('hp-text').innerText = `${player.hp}/${player.maxHp}`;
+        const hpPct = Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100));
+        document.getElementById('hp-bar-fill').style.width = `${hpPct}%`;
+
+        document.getElementById('mp-text').innerText = `${player.mp}/${player.maxMp}`;
+        const mpPct = Math.max(0, Math.min(100, (player.mp / player.maxMp) * 100));
+        document.getElementById('mp-bar-fill').style.width = `${mpPct}%`;
+
+        const hungerText = player.noHunger ? '언데드 (영원한 허기)' : `${player.hunger}/${player.maxHunger}`;
+        document.getElementById('hunger-text').innerText = hungerText;
+        const hungerPct = player.noHunger ? 100 : Math.max(0, Math.min(100, (player.hunger / player.maxHunger) * 100));
+        const hungerFill = document.getElementById('hunger-bar-fill');
+        hungerFill.style.width = `${hungerPct}%`;
+        hungerFill.style.backgroundColor = player.noHunger ? '#00ccff' : (hungerPct < 25 ? '#ff3333' : '#ffaa00');
+
+        document.getElementById('exp-text').innerText = `${player.exp}/${player.maxExp}`;
+        const expPct = Math.min(100, (player.exp / player.maxExp) * 100);
+        document.getElementById('exp-bar-fill').style.width = `${expPct}%`;
+
+        const invGrid = document.getElementById('inventory-grid');
+        invGrid.innerHTML = '';
+        for (let i = 0; i < 12; i++) {
+            const slotData = player.inventory[i];
+            const slotEl = document.createElement('div');
+            slotEl.className = 'inventory-slot';
+            slotEl.onclick = () => useInventorySlot(i);
+
+            if (slotData) {
+                if (slotData.type === 'food' && FOOD_ITEMS[slotData.id]) {
+                    const item = FOOD_ITEMS[slotData.id];
+                    slotEl.innerHTML = `<span class="item-icon">${item.icon}</span><span class="item-count">x${slotData.count}</span>`;
+                    slotEl.title = `${item.name}: ${item.desc}`;
+                } else if (slotData.type === 'equipment') {
+                    const eq = slotData.item;
+                    const icon = slotData.equipType === 'weapon' ? '🗡️' : '🛡️';
+                    slotEl.innerHTML = `<span class="item-icon ${eq.gradeInfo.cssClass}">${icon}</span>`;
+                    slotEl.title = `[${eq.gradeInfo.name}] ${eq.name} - 클릭하여 착용`;
+                }
+            } else {
+                slotEl.innerHTML = `<span style="color:#222;">-</span>`;
+            }
+            invGrid.appendChild(slotEl);
+        }
+
+        document.getElementById('stat-points-display').innerText = player.statPoints;
+        const statNames = { health: '체력', mana: '마나', str: '힘', int: '지능', dex: '민첩' };
+        let statListHtml = '';
+        for (let key in player.stats) {
+            statListHtml += `
+                <div class="stat-row">
+                    <span>${statNames[key]}: <b>${player.stats[key]}</b></span>
+                    <button class="btn-stat-up" ${player.statPoints <= 0 ? 'disabled' : ''} onclick="allocateStat('${key}')">+1</button>
+                </div>
+            `;
+        }
+        document.getElementById('stat-allocation-list').innerHTML = statListHtml;
+
+        const w = player.equipment.weapon; const a = player.equipment.armor;
+        let equipHtml = '';
+        
+        equipHtml += `<div class="equip-row"><span>🗡️ 무기: `;
+        if (w) equipHtml += `<b class="${w.gradeInfo.cssClass}">[${w.gradeInfo.name}] ${w.name} (+${w.gradeInfo.atkBonus})</b></span> <button class="btn-unequip" onclick="unequipItem('weapon')">해제</button>`;
+        else equipHtml += `<span class="grade-1">없음 (+0)</span></span>`;
+        equipHtml += `</div>`;
+
+        equipHtml += `<div class="equip-row"><span>🛡️ 방어구: `;
+        if (a) equipHtml += `<b class="${a.gradeInfo.cssClass}">[${a.gradeInfo.name}] ${a.name} (+${a.gradeInfo.defBonus})</b></span> <button class="btn-unequip" onclick="unequipItem('armor')">해제</button>`;
+        else equipHtml += `<span class="grade-1">없음 (+0)</span></span>`;
+        equipHtml += `</div>`;
+
+        document.getElementById('equipment-stats').innerHTML = equipHtml;
+
+        for (let i = 1; i <= 4; i++) {
+            const skId = player.hotbar[i];
+            const nameEl = document.getElementById(`slot-${i}-name`);
+            const slotEl = nameEl.parentElement;
+            
+            if (skId && ALL_SKILLS[skId]) nameEl.innerText = ALL_SKILLS[skId].name;
+            else nameEl.innerText = '-';
+
+            if (activeCastingSkill && skId === activeCastingSkill.id) slotEl.classList.add('active');
+            else slotEl.classList.remove('active');
+        }
+
+        document.getElementById('skill-points-display').innerText = player.skillPoints;
+        let skillTreeHtml = '';
+        Object.values(ALL_SKILLS).forEach(sk => {
+            if (sk.job === player.jobKey) {
+                const isLearned = player.learnedSkills.includes(sk.id);
+                const canLearn = !isLearned && player.skillPoints > 0 && player.level >= sk.reqLevel;
+
+                skillTreeHtml += `
+                    <div class="skill-item">
+                        <div>
+                            <b>${sk.name}</b> (Lv.${sk.reqLevel})<br>
+                            <span style="font-size:8px; color:#aaa;">${sk.desc} [소음:${sk.noiseGrade.name.split(' ')[0]}]</span>
+                        </div>
+                        <div>
+                            ${isLearned ? 
+                                `<span style="color:#00ffcc;">습득됨</span> 
+                                <button class="btn-equip-skill" onclick="promptEquipSkill('${sk.id}')">장착</button>` : 
+                                `<button class="btn-learn" ${canLearn ? '' : 'disabled'} onclick="learnSkill('${sk.id}')">배우기</button>`
+                            }
+                        </div>
+                    </div>
+                `;
+            }
+        });
+        document.getElementById('skill-tree-list').innerHTML = skillTreeHtml;
+    }
+
+    function useInventorySlot(slotIndex) {
+        const slotData = player.inventory[slotIndex];
+        if (!slotData) return;
+
+        if (slotData.type === 'food') {
+            const item = FOOD_ITEMS[slotData.id];
+            if (!item) return;
+
+            if (!player.noHunger) {
+                player.hunger = Math.min(player.maxHunger, player.hunger + item.hunger);
+            }
+            if (item.hp > 0) player.hp = Math.min(player.maxHp, player.hp + item.hp);
+            if (item.mp > 0) player.mp = Math.min(player.maxMp, player.mp + item.mp);
+
+            addLog(`😋 '${item.name}'을(를) 사용했습니다! (${item.desc})`, "log-info");
+
+            slotData.count--;
+            if (slotData.count <= 0) player.inventory[slotIndex] = null;
+        } 
+        else if (slotData.type === 'equipment') {
+            const eqItem = slotData.item;
+            const eqType = slotData.equipType;
+
+            const oldEq = player.equipment[eqType];
+            player.equipment[eqType] = eqItem;
+            player.inventory[slotIndex] = null;
+
+            addLog(`🛡️ [${eqItem.gradeInfo.name}] '${eqItem.name}'을(를) 착용했습니다!`, "log-item");
+
+            if (oldEq) {
+                addItemToInventory({ type: 'equipment', equipType: eqType, item: oldEq });
+            }
+        }
+
+        render();
+    }
+
+    function unequipItem(equipType) {
+        const eq = player.equipment[equipType];
+        if (!eq) return;
+
+        if (addItemToInventory({ type: 'equipment', equipType: equipType, item: eq })) {
+            player.equipment[equipType] = null;
+            addLog(`🛡️ 장비를 해제하여 가방에 넣었습니다.`, "log-info");
+            render();
+        } else {
+            addLog(`❌ 가방에 공간이 부족하여 장비를 해제할 수 없습니다.`, "log-warn");
+        }
+    }
+
+    function addItemToInventory(itemObj) {
+        if (itemObj.type === 'food') {
+            for (let i = 0; i < 12; i++) {
+                if (player.inventory[i] && player.inventory[i].type === 'food' && player.inventory[i].id === itemObj.id) {
+                    player.inventory[i].count++;
+                    return true;
+                }
+            }
+        }
+
+        for (let i = 0; i < 12; i++) {
+            if (!player.inventory[i]) {
+                if (itemObj.type === 'food') {
+                    player.inventory[i] = { type: 'food', id: itemObj.id, count: 1 };
+                } else {
+                    player.inventory[i] = itemObj;
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function triggerActionNoise(noiseGradeObj, actionName) {
+        let rangeVal = noiseGradeObj.range;
+        if (rangeVal <= 0) return;
+
+        monsters.forEach(m => {
+            if (m.state === 'asleep') {
+                const dist = Math.hypot(m.x - player.x, m.y - player.y);
+                if (dist <= rangeVal) {
+                    m.state = 'awake';
+                }
+            }
+        });
+    }
+
+    function allocateStat(key) {
+        if (player.statPoints > 0) {
+            player.statPoints--;
+            player.stats[key]++;
+            recalcStats();
+            render();
+            addLog(`✨ [${key.toUpperCase()}] 스탯 +1 증가!`, "log-info");
+        }
+    }
+
+    function learnSkill(skId) {
+        const sk = ALL_SKILLS[skId];
+        if (!sk || player.skillPoints <= 0 || player.level < sk.reqLevel) return;
+
+        player.skillPoints--;
+        player.learnedSkills.push(skId);
+
+        for (let i = 1; i <= 4; i++) {
+            if (!player.hotbar[i]) {
+                player.hotbar[i] = skId;
+                break;
+            }
+        }
+
+        addLog(`⚡ 새로운 스킬 [${sk.name}] 습득 완료!`, "log-skill");
+        processTurnHungerAndRegen();
+        monstersTurn();
+        render();
+    }
+
+    function promptEquipSkill(skId) {
+        const slot = prompt("장착할 단축키 번호를 입력하세요 (1 ~ 4):", "1");
+        const slotNum = parseInt(slot);
+        if (slotNum >= 1 && slotNum <= 4) {
+            player.hotbar[slotNum] = skId;
+            addLog(`⚡ 스킬 [${ALL_SKILLS[skId].name}]이(가) 단축키 ${slotNum}번 슬롯에 등록되었습니다.`, "log-skill");
+            render();
+        }
+    }
+
+    function updateTargetInspectPanel() {
+        const display = document.getElementById('target-info-display');
+        if (!selectedInspectTile) { display.innerHTML = `타일을 클릭하면 대상 정보가 나타납니다.`; return; }
+
+        const { x, y } = selectedInspectTile;
+
+        if (exploredMap[y][x] === 0) {
+            display.innerHTML = `<span style="color:#666">미지의 안개가 낀 장소입니다. 직접 탐험하세요.</span>`;
+            return;
+        }
+
+        if (x === player.x && y === player.y) {
+            const hungerStr = player.noHunger ? '언데드 (영원한 허기)' : `${player.hunger}/${player.maxHunger}`;
+            display.innerHTML = `
+                <b style="color:#00ffcc">👤 [${player.raceName}] ${player.jobName} (Lv.${player.level})</b><br>
+                ❤️ HP: ${player.hp}/${player.maxHp} | 🧪 MP: ${player.mp}/${player.maxMp}<br>
+                🍖 허기: ${hungerStr}<br>
+                ⚔️ 공격력: ${getPlayerAtk()} | 🛡️ 방어력: ${getPlayerDef()}
+            `;
+            return;
+        }
+
+        const monster = monsters.find(m => m.x === x && m.y === y);
+        if (monster && exploredMap[y][x] === 2) {
+            const stateStr = monster.state === 'asleep' ? '<span style="color:#8888ff">💤 자는 중</span>' : '<span style="color:#ff4444">👁️ 추적 중</span>';
+            const bossStr = monster.isBoss ? `<b style="color:#ff0055">[보스] </b>` : (monster.isNamed ? `<b style="color:#ffaa00">[네임드] </b>` : '');
+            display.innerHTML = `
+                ${bossStr}<b style="color:#ff5555">${monster.name}</b> (${stateStr})<br>
+                ❤️ HP: ${monster.hp} / ${monster.maxHp}<br>
+                ⚔️ 공격력: ${monster.atk} | 🛡️ 방어력: ${monster.def}<br>
+                ✨ 처치 시 EXP: +${monster.exp}
+            `;
+            return;
+        }
+
+        if (currentFloor < MAX_FLOOR && x === stairsDown.x && y === stairsDown.y) {
+            display.innerHTML = `<b style="color:#ffff00">🪜 지하 B${currentFloor + 1}층으로 내려가는 계단</b>`;
+            return;
+        }
+
+        if (currentFloor > 1 && x === stairsUp.x && y === stairsUp.y) {
+            display.innerHTML = `<b style="color:#00ccff">🪜 지하 B${currentFloor - 1}층으로 올라가는 계단</b>`;
+            return;
+        }
+
+        if (map[y][x] === 1) display.innerHTML = `<b>🧱 단단한 완파 불가능 벽</b>`;
+        else display.innerHTML = `<b>🐾 던전 바닥</b>`;
+    }
+
+    function selectSkillBySlot(slotNum) {
+        const skId = player.hotbar[slotNum];
+        if (!skId || !ALL_SKILLS[skId]) return;
+
+        const sk = ALL_SKILLS[skId];
+        if (player.mp < sk.mpCost) { addLog(`❌ MP가 부족합니다!`, "log-warn"); return; }
+        if (!player.noHunger && player.hunger < sk.hungerCost) { addLog(`❌ 허기가 부족하여 스킬을 쓸 수 없습니다!`, "log-warn"); return; }
+
+        if (activeCastingSkill && activeCastingSkill.id === sk.id) {
+            cancelCasting();
+        } else {
+            activeCastingSkill = sk;
+            addLog(`🎯 [${sk.name}] 타겟 위치를 클릭하세요.`, "log-skill");
+            render();
+        }
+    }
+
+    function cancelCasting() { activeCastingSkill = null; render(); }
+
+    function handleTileHover(x, y) {
+        hoveredTile = { x, y };
+        if (activeCastingSkill) render();
+    }
+
+    function handleTileClick(x, y) {
+        if (exploredMap[y][x] === 0) {
+            addLog(`❌ 미지의 안개 지역은 지정할 수 없습니다!`, "log-warn");
+            return;
+        }
+
+        if (activeCastingSkill) {
+            const dist = Math.hypot(x - player.x, y - player.y);
+            if (dist > activeCastingSkill.range && activeCastingSkill.range > 0) { 
+                addLog(`❌ 사거리 초과!`, "log-warn"); 
+                return; 
+            }
+
+            executeSkillAt(activeCastingSkill, x, y);
+            cancelCasting();
+            render();
+            return;
+        }
+
+        selectedInspectTile = { x, y };
+        render();
+    }
+
+    function executeSkillAt(sk, tx, ty) {
+        player.isRooted = false;
+        
+        player.mp -= sk.mpCost;
+        if (!player.noHunger) {
+            player.hunger = Math.max(0, player.hunger - sk.hungerCost);
+        }
+        
+        triggerActionNoise(sk.noiseGrade, sk.name);
+
+        if (sk.isInstakillRain) {
+            player.isRooted = true;
+            let validMonsters = monsters.filter(m => {
+                const dist = Math.hypot(m.x - tx, m.y - ty);
+                return dist <= sk.aoe && !m.isBoss;
+            });
+            validMonsters.sort(() => Math.random() - 0.5);
+            let targets = validMonsters.slice(0, 3);
+            
+            targets.forEach(m => {
+                m.hp = 0;
+                addLog(` ☠️ [혼돈의 비] ${m.name} 즉사!`, "log-combat");
+            });
+            addLog("⛓️ 강력한 마법의 여파로 다음 턴 이동이 불가해집니다.", "log-warn");
+        } else if (sk.isTeleport) {
+            player.x = tx; player.y = ty;
+            updateVision();
+            addLog(`✨ 지정한 위치로 순간이동했습니다!`, "log-skill");
+        } else if (sk.isShield) {
+            player.hp = Math.min(player.maxHp, player.hp + 15);
+            addLog(`🛡️ 보호막을 전개하여 보호받습니다!`, "log-skill");
+        } else if (sk.isHeal) {
+            if (player.raceKey === 'undead') {
+                player.hp = Math.max(1, player.hp - 10);
+                addLog(`⚠️ 언데드 종족이라 신성한 치유 마법에 오히려 피해를 입었습니다!`, "log-warn");
+            } else {
+                player.hp = Math.min(player.maxHp, player.hp + 30);
+                addLog(`✨ 체력을 회복했습니다!`, "log-skill");
+            }
+        } else if (sk.isStealth) {
+            addLog(`👻 은신 상태에 돌입하여 적의 시야에서 사라졌습니다.`, "log-skill");
+        } else {
+            let hitCount = 0;
+            monsters.forEach(m => {
+                const dist = Math.hypot(m.x - tx, m.y - ty);
+                if (dist <= sk.aoe) {
+                    m.state = 'awake'; 
+                    let rawDmg = Math.round(getPlayerAtk() * sk.mult);
+                    const dmg = Math.max(1, rawDmg - m.def);
+                    m.hp -= dmg;
+                    hitCount++;
+                    addLog(` 💥 ${m.name}에게 ${dmg} 피해!`, "log-combat");
+                }
+            });
+            if (hitCount === 0 && sk.mult > 0) addLog(" -> 명중한 적이 없습니다.", "log-info");
+        }
+
+        checkMonsterDeaths();
+        processTurnHungerAndRegen();
+        monstersTurn();
+    }
+
+    function processTurnHungerAndRegen() {
+        if (player.hp <= 0) return;
+
+        if (!player.noHunger) {
+            player.hunger = Math.max(0, player.hunger - 2);
+            if (player.hunger === 0) {
+                player.hp = Math.max(0, player.hp - 5);
+                addLog(`💀 극심한 굶주림으로 HP가 지속 감소합니다!`, "log-warn");
+            } else {
+                player.hp = Math.min(player.maxHp, player.hp + 1);
+                player.mp = Math.min(player.maxMp, player.mp + 2);
+            }
+        } else {
+            player.hp = Math.min(player.maxHp, player.hp + 1);
+            player.mp = Math.min(player.maxMp, player.mp + 2);
+        }
+    }
+
+    function movePlayer(dx, dy) {
+        if (player.hp <= 0) return;
+        cancelCasting();
+
+        if (player.isRooted) {
+            if (dx !== 0 || dy !== 0) {
+                addLog("⛓️ 이동 불가 상태입니다! (S키로 대기)", "log-warn");
+                return;
+            } else {
+                player.isRooted = false;
+            }
+        }
+
+        if (dx === 0 && dy === 0) {
+            addLog("⏳ 한 턴 대기하며 휴식합니다.", "log-info");
+            triggerActionNoise(NoiseLevel.C, "제자리 대기");
+            processTurnHungerAndRegen();
+            player.hp = Math.min(player.maxHp, player.hp + 2);
+            monstersTurn(); render(); return;
+        }
+
+        const newX = player.x + dx; const newY = player.y + dy;
+        if (map[newY][newX] === 1) return;
+
+        const monster = monsters.find(m => m.x === newX && m.y === newY);
+        if (monster) {
+            triggerActionNoise(NoiseLevel.B, "근접 공격");
+            attackMonster(monster);
+            processTurnHungerAndRegen();
+            monstersTurn(); updateVision(); render(); return;
+        }
+
+        player.x = newX; player.y = newY;
+        
+        triggerActionNoise(NoiseLevel.B, "일반 이동");
+        
+        updateVision();
+
+        if (currentFloor < MAX_FLOOR && player.x === stairsDown.x && player.y === stairsDown.y) {
+            saveCurrentFloorData();
+            loadFloor(currentFloor + 1, 'down');
+            return;
+        }
+        if (currentFloor > 1 && player.x === stairsUp.x && player.y === stairsUp.y) {
+            saveCurrentFloorData();
+            loadFloor(currentFloor - 1, 'up');
+            return;
+        }
+
+        processTurnHungerAndRegen();
+        monstersTurn(); render();
+    }
+
+    function attackMonster(monster) {
+        if (monster.state === 'asleep') {
+            monster.state = 'awake';
+            addLog(`💤 기습! 자고 있던 ${monster.name}을(를) 공격했습니다!`, "log-warn");
+        }
+
+        const rawDmg = getPlayerAtk();
+        const dmg = Math.max(1, rawDmg - monster.def);
+        monster.hp -= dmg;
+        addLog(`${monster.name}에게 ${dmg} 피해!`, "log-combat");
+        checkMonsterDeaths();
+    }
+
+    function checkMonsterDeaths() {
+        monsters = monsters.filter(m => {
+            if (m.hp <= 0) {
+                addLog(`💥 ${m.name} 처치! (+${m.exp} EXP)`, "log-system");
+                gainExp(m.exp);
+                tryDropFood(m);
+                tryDropEquipment(m);
+                
+                if (m.isBoss && currentFloor === MAX_FLOOR) {
+                    addLog("👑 [최종 승리] 심연의 군주를 멸하고 50층 던전을 완벽히 지배했습니다!", "log-boss");
+                    alert("축하합니다! 다크소울급 50층 던전을 최종 클리어했습니다!");
+                }
+                return false;
+            }
+            return true;
+        });
+    }
+
+    function tryDropFood(monster) {
+        const dropChance = monster.isBoss ? 1.0 : (monster.isNamed ? 0.8 : 0.45);
+        if (Math.random() < dropChance) {
+            const foodKey = monster.foodDrop || 'bread';
+            const item = FOOD_ITEMS[foodKey];
+            if (addItemToInventory({ type: 'food', id: foodKey })) {
+                addLog(`🍗 ${monster.name}에게서 '${item.name}' 획득!`, "log-item");
+            }
+        }
+    }
+
+    function tryDropEquipment(monster) {
+        const dropChance = monster.isBoss ? 1.0 : (monster.isNamed ? 0.7 : 0.22);
+        if (Math.random() > dropChance) return;
+
+        const rand = Math.random() * 100;
+        let gradeIndex = 0;
+        if (monster.isBoss) {
+            gradeIndex = currentFloor >= 30 ? 4 : (currentFloor >= 15 ? 3 : 2);
+        } else {
+            if (rand < 40) gradeIndex = 0;
+            else if (rand < 70) gradeIndex = 1;
+            else if (rand < 88) gradeIndex = 2;
+            else if (rand < 97) gradeIndex = 3;
+            else gradeIndex = 4;
+        }
+
+        const gradeInfo = EQUIPMENT_GRADES[gradeIndex];
+        const isWeapon = Math.random() < 0.5;
+
+        const eqItem = isWeapon ? 
+            { name: WEAPON_NAMES[gradeIndex], gradeInfo } : 
+            { name: ARMOR_NAMES[gradeIndex], gradeInfo };
+
+        const equipType = isWeapon ? 'weapon' : 'armor';
+
+        if (addItemToInventory({ type: 'equipment', equipType: equipType, item: eqItem })) {
+            addLog(`🎁 [${gradeInfo.name}] '${eqItem.name}' 장비 획득!`, "log-item");
+        }
+    }
+
+    function gainExp(amount) {
+        player.exp += amount;
+        while (player.exp >= player.maxExp) {
+            player.exp -= player.maxExp;
+            player.level++;
+            player.maxExp = Math.round(player.maxExp * 1.45);
+
+            const rData = RACES[player.raceKey];
+            const jData = JOBS[player.jobKey];
+
+            player.stats.health += (rData.growth.health || 0) + (jData.growth.health || 0);
+            player.stats.mana   += (rData.growth.mana || 0)   + (jData.growth.mana || 0);
+            player.stats.str    += (rData.growth.str || 0)    + (jData.growth.str || 0);
+            player.stats.int    += (rData.growth.int || 0)    + (jData.growth.int || 0);
+            player.stats.dex    += (rData.growth.dex || 0)    + (jData.growth.dex || 0);
+
+            player.statPoints += 3;
+            player.skillPoints += 1;
+
+            recalcStats();
+            player.hp = player.maxHp; 
+            player.mp = player.maxMp;
+            addLog(`🎉 레벨 업! (Lv.${player.level}) 스탯 +3 / 스킬포인트 +1 획득!`, "log-warn");
+        }
+    }
+
+    function findNextStep(startX, startY, targetX, targetY) {
+        if (startX === targetX && startY === targetY) return null;
+
+        let queue = [{ x: startX, y: startY, path: [] }];
+        let visited = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(false));
+        visited[startY][startX] = true;
+
+        const dirs = [
+            { x: 0, y: -1 }, { x: 0, y: 1 }, { x: -1, y: 0 }, { x: 1, y: 0 },
+            { x: -1, y: -1 }, { x: 1, y: -1 }, { x: -1, y: 1 }, { x: 1, y: 1 }
+        ];
+
+        while (queue.length > 0) {
+            let curr = queue.shift();
+
+            if (curr.x === targetX && curr.y === targetY) {
+                return curr.path.length > 0 ? curr.path[0] : null;
+            }
+
+            for (let d of dirs) {
+                let nx = curr.x + d.x;
+                let ny = curr.y + d.y;
+
+                if (nx >= 0 && nx < GRID_SIZE && ny >= 0 && ny < GRID_SIZE && !visited[ny][nx]) {
+                    if (map[ny][nx] === 0 || (nx === targetX && ny === targetY)) {
+                        visited[ny][nx] = true;
+                        queue.push({ x: nx, y: ny, path: [...curr.path, { x: nx, y: ny }] });
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    function monstersTurn() {
+        monsters.forEach(m => {
+            if (m.state === 'asleep') return;
+
+            const distToPlayer = Math.hypot(m.x - player.x, m.y - player.y);
+
+            if (m.isBoss && Math.random() < 0.25) {
+                const bossDmg = Math.max(5, Math.round(m.atk * 1.4) - getPlayerDef());
+                player.hp -= bossDmg;
+                addLog(`🚨 [보스 필살기] ${m.name}의 '${m.skillName}' 시전! ${bossDmg} 피해!`, "log-boss");
+                return;
+            }
+
+            if (distToPlayer <= 1.5) {
+                const damage = Math.max(1, m.atk - getPlayerDef());
+                player.hp -= damage;
+                addLog(`${m.name}의 공격! ${damage} 피해!`, "log-combat");
+            } else {
+                let nextStep = findNextStep(m.x, m.y, player.x, player.y);
+                if (nextStep) {
+                    const occupied = monsters.some(other => other !== m && other.x === nextStep.x && other.y === nextStep.y);
+                    if (!occupied && !(nextStep.x === player.x && nextStep.y === player.y)) {
+                        m.x = nextStep.x;
+                        m.y = nextStep.y;
+                    }
+                }
+            }
+        });
+
+        if (player.hp <= 0) {
+            addLog("☠️ 당신은 사망했습니다... [포기 및 재시작]을 누르십시오.", "log-boss");
+            alert("YOU DIED - 당신은 유골이 되어 던전에 남아버렸습니다.");
+        }
+    }
+
+    function addLog(msg, className = "") {
+        const logContent = document.getElementById('log-content');
+        const entry = document.createElement('div');
+        entry.className = `log-entry ${className}`;
+        entry.innerText = msg;
+        logContent.appendChild(entry);
+        
+        const logPanel = document.getElementById('log-panel');
+        logPanel.scrollTop = logPanel.scrollHeight;
+    }
+
+    function handleKeyPress(e) {
+        const key = e.key.toLowerCase();
+
+        if (e.code === 'Escape') { cancelCasting(); return; }
+        if (['1', '2', '3', '4'].includes(key)) { selectSkillBySlot(parseInt(key)); return; }
+
+        let dx = 0, dy = 0; let isMoveKey = true;
+        switch (key) {
+            case 'q': dx = -1; dy = -1; break;
+            case 'w': dx =  0; dy = -1; break;
+            case 'e': dx =  1; dy = -1; break;
+            case 'a': dx = -1; dy =  0; break;
+            case 's': dx =  0; dy =  0; break;
+            case 'd': dx =  1; dy =  0; break;
+            case 'z': dx = -1; dy =  1; break;
+            case 'x': dx =  0; dy =  1; break;
+            case 'c': dx =  1; dy =  1; break;
+            default: isMoveKey = false; break;
+        }
+
+        if (isMoveKey) {
+            e.preventDefault();
+            movePlayer(dx, dy);
+        }
+    }
+</script>
+</body>
+</html>
